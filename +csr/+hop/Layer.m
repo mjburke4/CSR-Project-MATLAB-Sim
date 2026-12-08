@@ -512,7 +512,17 @@ classdef Layer < handle
                 obj.emit('hop_retry',e.Frame,struct('ResendCount',e.ResendCount));
                 if ~obj.enqueue(e.Frame)
                     obj.increment('MacAdmissionRejected');
-                    obj.failEntry(key,e,'mac_queue_full');
+                    if strcmp(e.Frame.Kind,'DATA')
+                        % MAC discarded the copy. Keep the stamped HOP entry
+                        % eligible for a later scan without arming a timer.
+                        if isKey(obj.Resends,key)
+                            live=obj.Resends(key);
+                            live.Confirmed=true;
+                            obj.Resends(key)=live;
+                        end
+                    else
+                        obj.failEntry(key,e,'mac_queue_full');
+                    end
                 end
             end
         end
