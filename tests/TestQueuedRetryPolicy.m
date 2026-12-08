@@ -191,16 +191,28 @@ classdef TestQueuedRetryPolicy < matlab.unittest.TestCase
             test.verifyEqual(h.Hop.stats().ControlPending,1);
             test.verifyEqual(h.Hop.stats().Retransmissions,1);
         end
-        function rejectedRetryReleasesOnceForBothPolicies(test)
+        function refusedDataRetryRetainsCustodyUntilLaterScan(test)
             for policy=policies()
                 h=harness(struct('DataQueuedRetryPolicy',policy{1}));
                 [~,frame]=h.Hop.send(packet(1,4),2); h.Hop.notifySent(frame);
                 h.AcceptMac(false); h.Clock.run(3);
+                test.verifyEqual(h.Hop.stats().MacAdmissionRejected,1);
+                test.verifyEqual(h.Hop.stats().Retransmissions,1);
+                test.verifyEqual(h.Hop.stats().Failed,0);
+                test.verifyEqual(h.Hop.PendingDataCount,1);
+                test.verifyEqual(h.Clock.PendingCount,0);
+                test.verifyEmpty(h.Cancelled());
+                test.verifyEmpty(h.Releases());
+                test.verifyEmpty(h.Terminals());
+
+                h.AcceptMac(true); controlScan(h,4,50); h.Clock.run(6.1);
+                data=h.DataFrames(); test.assertNumElements(data,2);
+                test.verifyEqual(data{2}.Sequence,frame.Sequence);
+                test.verifyEqual(data{2}.App.Id,frame.App.Id);
+                test.verifyEqual(data{2}.RetryCount,2);
+                h.Hop.receive(feedback(data{2},false));
                 test.verifyEqual(h.Hop.PendingDataCount,0);
-                test.verifyEqual(h.Hop.stats().Failed,1);
-                releases=h.Releases(); test.assertNumElements(releases,1);
-                test.verifyEqual(releases{1}.Reason,'mac_queue_full');
-                test.verifyNumElements(h.Cancelled(),1);
+                test.verifyNumElements(h.Releases(),1);
             end
         end
     end
