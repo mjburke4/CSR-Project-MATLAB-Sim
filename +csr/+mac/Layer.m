@@ -575,7 +575,10 @@ classdef Layer < handle
                 totalBytes = totalBytes + double(frame.WirePayloadBytes);
                 rate = nextRate;
                 if index <= obj.AckQueueCount, ackCount = ackCount + 1; else, dataCount = dataCount + 1; end
-                if ~concatenate || numel(frames) >= obj.Config.MaxConcatSegments, break; end
+                % OPNET checks the total segment count after ordinary insertion.
+                if ~concatenate || (dataCount > 0 && numel(frames) >= obj.Config.MaxConcatSegments)
+                    break;
+                end
             end
         end
 
