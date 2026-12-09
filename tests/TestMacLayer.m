@@ -203,7 +203,41 @@ classdef TestMacLayer < matlab.unittest.TestCase
             testCase.verifyEqual(sent{1}.WirePayloadBytes, 120);
         end
 
-        function aggregateHasAtMostSixteenSegments(testCase)
+        function ackPrefixThenOrdinaryHeadChecksStrictFit(testCase)
+            % At 32 kbps the limit is 1024 bytes. Exercise both sides of
+            % the strict boundary and an ACK prefix beyond the segment cap.
+            for sizes = [16 60; 16 64; 17 2]'
+                ackCount = sizes(1);
+                headBytes = sizes(2);
+                [mac, scheduler, observed] = fixture(struct());
+                for index = 1:ackCount
+                    ack = frame(index, 'ACK', 2, 0);
+                    ack.RateKeyKbps = 32;
+                    testCase.assertTrue(mac.enqueue(ack));
+                end
+                head = frame(100, 'DATA', 2, 0);
+                head.RateKeyKbps = 32;
+                head.WirePayloadBytes = headBytes;
+                testCase.assertTrue(mac.enqueue(head));
+                tail = frame(101, 'DATA', 2, 0);
+                tail.RateKeyKbps = 32;
+                tail.WirePayloadBytes = 1;
+                testCase.assertTrue(mac.enqueue(tail));
+                scheduler.run(0.326);
+                sent = observed();
+                testCase.assertNumElements(sent, 1);
+                selected = cellfun(@(f) double(f.Sequence), sent{1}.Segments);
+                if headBytes == 64
+                    testCase.verifyEqual(selected, 1:ackCount);
+                    testCase.verifyEqual(mac.DataQueueCount, 2);
+                else
+                    testCase.verifyEqual(selected, [1:ackCount 100]);
+                    testCase.verifyEqual(mac.DataQueueCount, 1);
+                end
+            end
+        end
+
+        function ordinaryOnlyAggregateHasAtMostSixteenSegments(testCase)
             [mac, scheduler, observed] = fixture(struct());
             for index = 1:20
                 item = frame(index, 'DATA', 2, 0);
